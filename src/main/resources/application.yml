@@ -32,3 +32,9 @@ management:
   endpoint:
     health:
       show-details: always
+
+app:
+  ratelimit:
+    capacity: 10
+    refill-tokens: 10
+    refill-period: 1m
