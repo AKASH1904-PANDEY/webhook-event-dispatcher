@@ -1,0 +1,45 @@
+# Maven build output
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+# Local H2 database files
+data/
+*.mv.db
+*.trace.db
+
+# Environment & secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.jks
+
+# Logs & temporary files
+logs/
+*.log
+*.tmp
+
+# IDE & editor files
+.idea/
+*.iws
+*.iml
+*.ipr
+.vscode/
+.settings/
+.project
+.classpath
+.factorypath
+
+# OS generated files
+.DS_Store
+Thumbs.db
+Desktop.ini
