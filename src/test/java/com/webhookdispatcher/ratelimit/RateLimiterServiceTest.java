@@ -14,6 +14,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -105,7 +106,7 @@ class RateLimiterServiceTest {
         int totalRequests = 50;
         RateLimiterService limiter = new RateLimiterService(capacity, capacity, Duration.ofMinutes(1), clock);
 
-        ExecutorService pool = Executors.newFixedThreadPool(16);
+        ExecutorService pool = Executors.newFixedThreadPool(totalRequests);
         CountDownLatch ready = new CountDownLatch(totalRequests);
         CountDownLatch start = new CountDownLatch(1);
         AtomicInteger allowedCount = new AtomicInteger();
@@ -117,7 +118,7 @@ class RateLimiterServiceTest {
                 futures.add(pool.submit(() -> {
                     ready.countDown();
                     try {
-                        start.await();
+                        start.await(5, TimeUnit.SECONDS);
                         if (limiter.tryConsume("shared-client").allowed()) {
                             allowedCount.incrementAndGet();
                         } else {
@@ -129,10 +130,10 @@ class RateLimiterServiceTest {
                 }));
             }
 
-            ready.await();
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
             start.countDown();
             for (Future<?> future : futures) {
-                future.get();
+                future.get(5, TimeUnit.SECONDS);
             }
         } finally {
             pool.shutdownNow();
