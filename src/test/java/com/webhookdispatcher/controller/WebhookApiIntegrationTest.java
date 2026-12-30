@@ -27,6 +27,7 @@ import com.webhookdispatcher.repository.EventRecordRepository;
 import com.webhookdispatcher.repository.WebhookSubscriptionRepository;
 import com.webhookdispatcher.service.IdempotencyService;
 import com.webhookdispatcher.service.SignatureService;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -365,6 +366,66 @@ class WebhookApiIntegrationTest {
                 .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/v1/dlq/not-a-uuid"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void fansOutPublishedEventToMatchingActiveSubscriptionsOfCallerOnly() throws Exception {
+        WebhookSubscription exact = createSubscription("client-fanout", "secret-exact-1234", true);
+        WebhookSubscription wildcard = new WebhookSubscription(
+                "client-fanout", "Wildcard", "https://example.com/webhooks/wildcard", "secret-wild-1234", "*"
+        );
+        wildcard = subscriptionRepository.saveAndFlush(wildcard);
+        WebhookSubscription inactive = createSubscription("client-fanout", "secret-off-1234", false);
+        WebhookSubscription otherEvent = new WebhookSubscription(
+                "client-fanout", "Other", "https://example.com/webhooks/other", "secret-other-1234", "payment.failed"
+        );
+        subscriptionRepository.saveAndFlush(otherEvent);
+        createSubscription("other-tenant", "secret-tenant-1234", true);
+
+        String publishBody = """
+                {
+                  "eventType": "order.created",
+                  "payload": {"orderId": 777}
+                }
+                """;
+
+        MvcResult result = mockMvc.perform(post("/api/v1/events/publish")
+                        .header(EventIngestionController.CLIENT_ID_HEADER, "client-fanout")
+                        .header(IdempotencyService.IDEMPOTENCY_KEY_HEADER, "pub-order-777")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(publishBody))
+                .andExpect(status().isAccepted())
+                .andExpect(header().string(GlobalExceptionHandler.RATE_LIMIT_LIMIT_HEADER, "2"))
+                .andExpect(header().string(GlobalExceptionHandler.RATE_LIMIT_REMAINING_HEADER, "1"))
+                .andExpect(jsonPath("$.matchedSubscriptions").value(2))
+                .andExpect(jsonPath("$.acceptedEvents", hasSize(2)))
+                .andReturn();
+
+        JsonNode accepted = objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("acceptedEvents");
+        assertThat(List.of(accepted.get(0).get("subscriptionId").asText(),
+                accepted.get(1).get("subscriptionId").asText()))
+                .containsExactlyInAnyOrder(exact.getId().toString(), wildcard.getId().toString())
+                .doesNotContain(inactive.getId().toString());
+
+        // Each fanned-out event is signed with its own subscription secret.
+        for (JsonNode item : accepted) {
+            EventRecord saved = eventRecordRepository.findById(UUID.fromString(item.get("eventId").asText()))
+                    .orElseThrow();
+            WebhookSubscription ownerSub = subscriptionRepository
+                    .findById(UUID.fromString(item.get("subscriptionId").asText()))
+                    .orElseThrow();
+            assertThat(signatureService.verify(saved.getPayload(), ownerSub.getSecretKey(),
+                    saved.getSignature())).isTrue();
+        }
+
+        // Publishing the same Idempotency-Key again returns 409 Conflict.
+        mockMvc.perform(post("/api/v1/events/publish")
+                        .header(EventIngestionController.CLIENT_ID_HEADER, "client-fanout")
+                        .header(IdempotencyService.IDEMPOTENCY_KEY_HEADER, "pub-order-777")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(publishBody))
+                .andExpect(status().isConflict());
     }
 
     private WebhookSubscription createSubscription(String clientId, String secret, boolean active) {
