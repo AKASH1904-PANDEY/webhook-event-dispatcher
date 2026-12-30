@@ -9,6 +9,7 @@ import com.webhookdispatcher.entity.EventStatus;
 import com.webhookdispatcher.repository.DeadLetterEventRepository;
 import com.webhookdispatcher.repository.DeliveryAttemptRepository;
 import com.webhookdispatcher.repository.EventRecordRepository;
+import com.webhookdispatcher.service.WebhookMetrics;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -61,6 +62,7 @@ public class WebhookDispatcherService {
     private final Clock clock;
     private final ExecutorService executor;
     private final TransactionTemplate transactionTemplate;
+    private final WebhookMetrics metrics;
 
     public WebhookDispatcherService(
             EventRecordRepository eventRecordRepository,
@@ -71,7 +73,8 @@ public class WebhookDispatcherService {
             DispatcherProperties properties,
             Clock clock,
             @Qualifier("dispatcherExecutor") ExecutorService executor,
-            TransactionTemplate transactionTemplate
+            TransactionTemplate transactionTemplate,
+            WebhookMetrics metrics
     ) {
         this.eventRecordRepository = eventRecordRepository;
         this.deliveryAttemptRepository = deliveryAttemptRepository;
@@ -82,6 +85,7 @@ public class WebhookDispatcherService {
         this.clock = clock;
         this.executor = executor;
         this.transactionTemplate = transactionTemplate;
+        this.metrics = metrics;
     }
 
     /**
@@ -187,6 +191,7 @@ public class WebhookDispatcherService {
                 truncatedError,
                 result.durationMs()
         ));
+        metrics.recordDeliveryAttempt(result.status(), result.durationMs());
 
         Instant now = clock.instant();
         event.setAttemptCount(task.attemptNumber());
@@ -208,6 +213,7 @@ public class WebhookDispatcherService {
             event.setNextRetryAt(null);
             eventRecordRepository.save(event);
             upsertDeadLetterEvent(event, failureReason, task.attemptNumber());
+            metrics.recordMovedToDlq();
             log.warn(
                     "Event {} exhausted {} attempt(s) and moved to DLQ: {}",
                     event.getId(), task.attemptNumber(), failureReason
