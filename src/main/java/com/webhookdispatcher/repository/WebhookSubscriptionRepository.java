@@ -14,6 +14,11 @@ public interface WebhookSubscriptionRepository extends JpaRepository<WebhookSubs
 
     List<WebhookSubscription> findByActiveTrueAndEventTypeFilterIn(Collection<String> eventTypeFilters);
 
+    List<WebhookSubscription> findByClientIdAndActiveTrueAndEventTypeFilterIn(
+            String clientId,
+            Collection<String> eventTypeFilters
+    );
+
     boolean existsByClientIdAndTargetUrlAndEventTypeFilter(
             String clientId,
             String targetUrl,
