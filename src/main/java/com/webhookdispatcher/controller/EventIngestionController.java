@@ -1,8 +1,10 @@
 package com.webhookdispatcher.controller;
 
 import com.webhookdispatcher.dto.EventAcceptedResponse;
+import com.webhookdispatcher.dto.EventFanOutResponse;
 import com.webhookdispatcher.dto.EventStatusResponse;
 import com.webhookdispatcher.dto.IngestEventRequest;
+import com.webhookdispatcher.dto.PublishEventRequest;
 import com.webhookdispatcher.exception.GlobalExceptionHandler;
 import com.webhookdispatcher.service.EventIngestionService;
 import com.webhookdispatcher.service.IdempotencyService;
@@ -20,7 +22,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * REST API for rate-limited, idempotent webhook event ingestion and delivery status inspection.
+ * REST API for rate-limited, idempotent webhook event ingestion, fan-out publishing,
+ * and delivery status inspection.
  */
 @RestController
 @RequestMapping("/api/v1/events")
@@ -53,6 +56,27 @@ public class EventIngestionController {
                         String.valueOf(outcome.rateLimitResult().remainingTokens())
                 )
                 .header(SignatureService.SIGNATURE_HEADER, outcome.response().signature())
+                .body(outcome.response());
+    }
+
+    @PostMapping("/publish")
+    public ResponseEntity<EventFanOutResponse> publish(
+            @RequestHeader(CLIENT_ID_HEADER) String clientId,
+            @RequestHeader(IdempotencyService.IDEMPOTENCY_KEY_HEADER) String idempotencyKey,
+            @Valid @RequestBody PublishEventRequest request
+    ) {
+        EventIngestionService.FanOutOutcome outcome =
+                eventIngestionService.publish(clientId, idempotencyKey, request);
+
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .header(
+                        GlobalExceptionHandler.RATE_LIMIT_LIMIT_HEADER,
+                        String.valueOf(outcome.rateLimitResult().limit())
+                )
+                .header(
+                        GlobalExceptionHandler.RATE_LIMIT_REMAINING_HEADER,
+                        String.valueOf(outcome.rateLimitResult().remainingTokens())
+                )
                 .body(outcome.response());
     }
 
