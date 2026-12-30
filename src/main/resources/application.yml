@@ -38,3 +38,14 @@ app:
     capacity: 10
     refill-tokens: 10
     refill-period: 1m
+  dispatcher:
+    enabled: true
+    poll-interval-ms: 5000
+    batch-size: 20
+    worker-threads: 4
+    connect-timeout: 3s
+    read-timeout: 5s
+    initial-backoff: 5s
+    backoff-multiplier: 2.0
+    max-backoff: 5m
+    max-response-body-length: 1000
