@@ -1,5 +1,7 @@
 # Rate-Limited Webhook & Event Dispatcher Service
 
+[![CI](https://github.com/AKASH1904-PANDEY/webhook-event-dispatcher/actions/workflows/ci.yml/badge.svg)](https://github.com/AKASH1904-PANDEY/webhook-event-dispatcher/actions/workflows/ci.yml)
+
 A local-first, zero-cost Spring Boot 3.4 service in Java 17 that accepts webhook events with per-client rate limiting, durable idempotency deduplication, HMAC-SHA256 payload signing, asynchronous exponential-backoff delivery retries, and a Dead-Letter Queue (DLQ) with replay support.
 
 ## Architecture
@@ -68,6 +70,7 @@ src/main/java/com/webhookdispatcher/
 | `PATCH` | `/api/v1/subscriptions/{id}/status` | Activate or pause a subscription (`{"active": false}`) | `200`, `400`, `404` |
 | `DELETE` | `/api/v1/subscriptions/{id}` | Delete a subscription (if unreferenced) | `204`, `404`, `409` |
 | `POST` | `/api/v1/events` | Ingest event (requires `X-Client-Id` and `Idempotency-Key` headers) | `202`, `400`, `404`, `409`, `429` |
+| `POST` | `/api/v1/events/publish` | Fan-out publish to all matching active subscriptions (exact + `"*"`) of caller | `202`, `400`, `409`, `429` |
 | `GET` | `/api/v1/events/{id}` | Get event status and ordered delivery attempt history | `200`, `404` |
 | `GET` | `/api/v1/dlq` | List DLQ entries (`?status=&clientId=&page=&size=`) | `200` |
 | `GET` | `/api/v1/dlq/{id}` | Inspect a single DLQ entry | `200`, `404` |
@@ -75,6 +78,17 @@ src/main/java/com/webhookdispatcher/
 | `POST` | `/api/v1/dlq/{id}/discard` | Mark an `UNRESOLVED` DLQ event as `DISCARDED` | `200`, `404`, `409` |
 | `GET` | `/actuator/health` | Service and database health status | `200` |
 | `GET` | `/actuator/metrics` | Available Micrometer metrics (`/actuator/metrics/{name}` for details) | `200` |
+
+### Custom Micrometer Metrics
+
+- `webhook.events.ingested` — Total events queued for delivery
+- `webhook.events.fanout` — Total topic-based fan-out publishes accepted
+- `webhook.events.rate_limited` — Total requests rejected with HTTP `429`
+- `webhook.events.duplicate` — Total duplicate `Idempotency-Key` rejections (`409`)
+- `webhook.dispatch.success` / `webhook.dispatch.failure` / `webhook.dispatch.timeout` — Outbound attempt outcomes
+- `webhook.dispatch.duration` — Outbound HTTP delivery latency timer
+- `webhook.dispatch.dlq` — Total events transitioned to the DLQ
+- `webhook.dlq.unresolved` — Live gauge of `UNRESOLVED` DLQ entries
 
 ### Outbound Delivery Headers
 
