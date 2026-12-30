@@ -43,6 +43,11 @@ public class DlqController {
         return ResponseEntity.ok(dlqService.getById(id));
     }
 
+    @PostMapping("/{id}/replay")
+    public ResponseEntity<DlqEventResponse> replay(@PathVariable UUID id) {
+        return ResponseEntity.ok(dlqService.replay(id));
+    }
+
     @PostMapping("/{id}/discard")
     public ResponseEntity<DlqEventResponse> discard(@PathVariable UUID id) {
         return ResponseEntity.ok(dlqService.discard(id));
